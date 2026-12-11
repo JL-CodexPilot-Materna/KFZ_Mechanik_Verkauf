@@ -42,3 +42,18 @@ Werkstattname, Leistungen, Öffnungszeiten und Kontaktangaben sind Beispieldaten
 ## Späterer Betrieb mit Kubernetes und Helm
 
 Das [Helm-Chart](deploy/helm/kfz) enthält die Kubernetes-Ressourcen für PostgreSQL, Auth, PostgREST und die Werkstattseite. Die [Cloud-Anleitung](deploy/README.md) beschreibt die Konfiguration per `.env`, die lokale Vorschau und die Voraussetzungen für einen späteren Rollout.
+
+## Automatisierte Tests
+
+`pnpm test` startet die isolierten Datenbanktests. Der [GitHub-Actions-Workflow](.github/workflows/tests.yml) führt bei jedem Push auch den HTTP-Verbindungscheck und die [Browsertests](e2e/workshop.e2e.mjs) aus. Die Browserläufe verwenden einen eigenen Compose-Stack auf Port 18081 mit separaten Volumes und generierten Zugangsdaten.
+
+```sh
+pnpm --dir e2e install --frozen-lockfile
+pnpm --dir e2e exec playwright-core install chromium
+node docker/init-local.mjs --e2e
+podman compose -p kfz-e2e --env-file .env.e2e.local up -d --build --wait --wait-timeout 240
+pnpm test:e2e
+podman compose -p kfz-e2e --env-file .env.e2e.local down --volumes
+```
+
+Zwei getrennte Browsersitzungen senden ihre Buchungsanfragen für denselben Slot gemeinsam ab. Der Test prüft die Bestätigung, die Konfliktmeldung und die Anzahl gespeicherter Termine. Der zweite Test pflegt ein Inserat mit Fotoupload, prüft den öffentlichen Mailentwurf samt Inseratlink und bucht eine Besichtigung für dieses Fahrzeug.

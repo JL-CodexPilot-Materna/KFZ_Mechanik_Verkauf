@@ -7,6 +7,8 @@
     "dev": "vite",
     "check": "tsc --noEmit",
     "test": "node --test",
+    "test:e2e": "node --env-file=.env.e2e.local --test --test-timeout=90000 e2e/workshop.e2e.mjs",
+    "test:e2e": "node --env-file=.env.e2e.local --test --test-timeout=90000 e2e/workshop.e2e.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },

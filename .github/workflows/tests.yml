@@ -1,0 +1,34 @@
+name: Werkstatt-Tests
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Abhängigkeiten installieren
+        run: |
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile
+          pnpm --dir e2e install --frozen-lockfile
+          pnpm --dir e2e exec playwright-core install --with-deps chromium
+      - name: Datenbanktests
+        run: pnpm test
+      - name: Testumgebung vorbereiten
+        run: node docker/init-local.mjs --e2e
+      - name: Test-Stack starten
+        run: docker compose -p kfz-e2e --env-file .env.e2e.local up -d --build --wait --wait-timeout 240
+      - name: HTTP-Verbindungscheck
+        run: node --env-file=.env.e2e.local docker/check-local.mjs
+      - name: Browsertests und Parallelbuchung
+        run: pnpm test:e2e
+      - name: Test-Stack entfernen
+        if: always() && hashFiles('.env.e2e.local') != ''
+        run: docker compose -p kfz-e2e --env-file .env.e2e.local down --volumes

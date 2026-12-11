@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+import { after, before, test } from 'node:test'
+import { chromium } from 'playwright-core'
+import { berlinDay, dayLabel, shiftDay, weekStart } from '../src/calendar/dates.ts'
+import { workshop } from '../src/workshop.ts'
+
+const { LOCAL_URL, SUPABASE_ANON_KEY, WORKSHOP_ADMIN_EMAIL, WORKSHOP_ADMIN_PASSWORD } = process.env
+assert.equal(LOCAL_URL, 'http://localhost:18081', 'Für diese Tests den separaten kfz-e2e-Stack verwenden.')
+const photo = fileURLToPath(new URL('../src/assets/werkstatt.png', import.meta.url))
+let browser
+let adminToken
+
+async function request(path, body, token = SUPABASE_ANON_KEY) {
+  const response = await fetch(new URL(path, LOCAL_URL), {
+    method: 'POST',
+    headers: { apikey: SUPABASE_ANON_KEY, authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  })
+  assert.ok(response.ok, path + ' HTTP ' + response.status)
+  const data = await response.text()
+  return data ? JSON.parse(data) : null
+}
+
+const adminRpc = (name, args) => request('/rest/v1/rpc/' + name, args, adminToken)
+
+before(async () => {
+  const session = await request('/auth/v1/token?grant_type=password', {
+    email: WORKSHOP_ADMIN_EMAIL, password: WORKSHOP_ADMIN_PASSWORD,
+  })
+  adminToken = session.access_token
+  browser = await chromium.launch({ channel: process.env.E2E_BROWSER_CHANNEL || undefined })
+})
+after(async () => {
+  await browser?.close()
+  if (adminToken) await request('/auth/v1/logout?scope=local', {}, adminToken)
+})
+
+async function newPage(t) {
+  const context = await browser.newContext({ baseURL: LOCAL_URL, locale: 'de-DE', timezoneId: 'Europe/Berlin' })
+  t.after(() => context.close())
+  return context.newPage()
+}
+
+async function bookingWindow(t, start, end) {
+  const day = shiftDay(berlinDay(), 1)
+  const weekday = new Date(day + 'T12:00:00Z').getUTCDay() || 7
+  const schedule = () => adminRpc('workshop_admin_schedule', { p_from: day, p_until: shiftDay(day, 1) })
+  await adminRpc('save_workshop_hours', { p_id: null, p_weekday: weekday, p_opens_at: start, p_closes_at: end })
+  const { hours } = await schedule()
+  const window = hours.find((h) => h.weekday === weekday && h.opens_at === start + ':00' && h.closes_at === end + ':00')
+  assert.ok(window)
+  const email = randomUUID() + '@example.test'
+  t.after(async () => {
+    for (const appointment of (await schedule()).appointments.filter((a) => a.email === email)) {
+      await adminRpc('remove_workshop_schedule_entry', { p_type: 'appointment', p_id: appointment.id })
+    }
+    await adminRpc('remove_workshop_schedule_entry', { p_type: 'hours', p_id: window.id })
+  })
+  return { day, start, email, appointments: async () => (await schedule()).appointments }
+}
+
+async function fillBooking(page, slot, name) {
+  if (weekStart(slot.day) !== weekStart(berlinDay())) await page.getByRole('button', { name: 'Nächste Woche' }).click()
+  await page.getByRole('button', { name: dayLabel(slot.day, true), exact: true }).click()
+  await page.getByRole('button', { name: slot.start + ' Uhr', exact: true }).click()
+  await page.getByLabel('Name', { exact: true }).fill(name)
+  await page.getByLabel('E-Mail-Adresse').fill(slot.email)
+  await page.getByLabel('Telefonnummer').fill('03012345678')
+}
+
+test('Zwei Gäste buchen gleichzeitig denselben Termin zur Fahrzeugvorführung', async (t) => {
+  const slot = await bookingWindow(t, '10:00', '10:30')
+  const pages = await Promise.all([newPage(t), newPage(t)])
+  const rpcPath = '**/rest/v1/rpc/book_workshop_slot'
+  const waiting = pages.map(() => Promise.withResolvers())
+  await Promise.all(pages.map(async (page, index) => {
+    await page.goto('/#termine')
+    await fillBooking(page, slot, 'Testperson ' + index)
+    // Keep the real requests pending until both browser sessions have submitted.
+    await page.route(rpcPath, (route) => waiting[index].resolve(route))
+  }))
+  const clicks = pages.map((page) => page.getByRole('button', { name: 'Verbindlich buchen' }).click())
+  const [routes] = await Promise.all([Promise.all(waiting.map((entry) => entry.promise)), Promise.all(clicks)])
+  const [first, second] = routes.map((route) => route.request().postDataJSON())
+  const timestamp = first.p_starts_at
+  assert.equal(second.p_starts_at, timestamp)
+  assert.notEqual(first.p_request_id, second.p_request_id)
+  const [bookings] = await Promise.all([
+    Promise.all(pages.map((page) => page.waitForResponse(rpcPath))),
+    Promise.all(routes.map((route) => route.continue())),
+  ])
+  const winner = bookings.findIndex((response) => response.ok())
+  assert.equal(bookings.filter((response) => response.ok()).length, 1)
+  assert.equal((await bookings[1 - winner].json()).code, 'P0002')
+  await pages[winner].getByRole('heading', { name: 'Termin bestätigt' }).waitFor()
+  await pages[1 - winner].getByRole('alert').filter({ hasText: 'nicht mehr frei' }).waitFor()
+  const matches = (await slot.appointments()).filter((a) => Date.parse(a.starts_at) === Date.parse(timestamp))
+  assert.equal(matches.length, 1)
+  assert.equal(matches[0].customer_name, 'Testperson ' + winner)
+  assert.equal(matches[0].kind, 'repair_inspection')
+  assert.equal(Date.parse(matches[0].ends_at) - Date.parse(timestamp), 30 * 60000)
+})
+
+test('Inserat mit Foto pflegen, E-Mail-Link prüfen und Fahrzeugbesichtigung buchen', async (t) => {
+  const slot = await bookingWindow(t, '11:00', '11:30')
+  const admin = await newPage(t)
+  const customer = await newPage(t)
+  const title = 'Kombi & TÜV ' + randomUUID().slice(0, 8)
+  await admin.goto('/admin#fahrzeuge')
+  await admin.getByLabel('E-Mail-Adresse').fill(WORKSHOP_ADMIN_EMAIL)
+  await admin.getByLabel('Passwort').fill(WORKSHOP_ADMIN_PASSWORD)
+  await admin.getByRole('button', { name: 'Anmelden', exact: true }).click()
+  await admin.getByRole('button', { name: 'Neues Inserat' }).click()
+  for (const [label, value] of [
+    ['Fahrzeugbezeichnung', title], ['Preis (€)', '7990'], ['Erstzulassung', '2018-03'],
+    ['Kilometerstand (km)', '80320'], ['Leistung (kW)', '81'], ['Kraftstoff', 'Benzin'],
+    ['Getriebe', 'Manuell'], ['Beschreibung', 'Gepflegter Testwagen.'],
+  ]) await admin.getByLabel(label, { exact: true }).fill(value)
+  await admin.getByLabel('Fahrzeugfotos hinzufügen').setInputFiles(photo)
+  await admin.getByAltText('Fahrzeugfoto 1').waitFor()
+  await admin.getByRole('button', { name: 'Inserat speichern' }).click()
+  await admin.getByText('Das Inserat ist als Entwurf gespeichert.').waitFor()
+  const row = admin.getByRole('listitem').filter({ has: admin.getByRole('heading', { name: title }) })
+  await row.getByRole('button', { name: 'Bearbeiten' }).click()
+  await admin.getByLabel('Beschreibung').fill('Frische Inspektion und neue Reifen.')
+  await admin.getByLabel('Auf der Werkstattseite veröffentlichen').check()
+  await admin.getByRole('button', { name: 'Inserat speichern' }).click()
+  await admin.getByText('Das Inserat ist veröffentlicht.').waitFor()
+
+  await customer.goto('/#fahrzeuge')
+  await customer.getByRole('link').filter({ has: customer.getByRole('heading', { name: title }) }).click()
+  await customer.getByRole('heading', { name: title, exact: true }).waitFor()
+  await customer.getByText('Frische Inspektion und neue Reifen.').waitFor()
+  const dimensions = await customer.getByAltText(title + ', Ansicht 1').evaluate(async (img) => {
+    await img.decode()
+    return img.naturalWidth
+  })
+  assert.ok(dimensions > 0)
+  const detailUrl = customer.url()
+  const mail = new URL(await customer.getByRole('link', { name: 'Frage per E-Mail' }).getAttribute('href'))
+  assert.equal(mail.protocol, 'mailto:')
+  assert.equal(mail.pathname, workshop.email)
+  assert.equal(mail.searchParams.get('subject'), 'Frage zum Fahrzeug: ' + title)
+  assert.ok(mail.searchParams.get('body').includes(detailUrl))
+  assert.ok(mail.searchParams.get('body').includes(title))
+
+  await customer.getByRole('link', { name: 'Besichtigung buchen' }).click()
+  await fillBooking(customer, slot, 'Testkunde')
+  await customer.getByRole('button', { name: 'Verbindlich buchen' }).click()
+  await customer.getByRole('heading', { name: 'Termin bestätigt' }).waitFor()
+  const matches = (await slot.appointments()).filter((a) => a.email === slot.email)
+  assert.equal(matches.length, 1)
+  assert.equal(matches[0].vehicle_id, new URL(detailUrl).pathname.split('/').pop())
+  assert.equal(matches[0].vehicle, title)
+
+  await row.getByRole('button', { name: 'Bearbeiten' }).click()
+  await admin.getByRole('button', { name: 'Inserat entfernen' }).click()
+  await admin.getByRole('button', { name: 'Entfernen bestätigen' }).click()
+  await admin.getByText('Das Inserat wurde entfernt.').waitFor()
+  await customer.goto(detailUrl)
+  await customer.getByRole('heading', { name: 'Dieses Fahrzeug wird nicht mehr angeboten.' }).waitFor()
+})

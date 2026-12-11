@@ -1,0 +1,6 @@
+apiVersion: v2
+name: kfz
+description: Werkstattseite mit Fahrzeugbestand, Kalender und Werkstattzugang
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

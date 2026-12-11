@@ -1,0 +1,15 @@
+# Cloud-Einstellungen mit deploy/prepare.mjs aus der .env erzeugen.
+host: werkstatt.example.invalid
+images:
+  db: registry.example.invalid/kfz/db:0.1.0
+  migrate: registry.example.invalid/kfz/migrate:0.1.0
+  web: registry.example.invalid/kfz/web:0.1.0
+  auth: docker.io/supabase/gotrue:v2.199.0
+  rest: docker.io/postgrest/postgrest:v14.18
+imagePullSecret: ""
+secretName: kfz-runtime
+storageClass: ""
+storageSize: 10Gi
+ingressClass: ""
+tlsSecret: kfz-tls
+ingressAnnotations: {}

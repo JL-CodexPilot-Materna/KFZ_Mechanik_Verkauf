@@ -1,0 +1,116 @@
+name: kfz-werkstatt
+
+services:
+  db:
+    build:
+      context: .
+      target: db
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run node docker/init-local.mjs first}
+      KFZ_AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Missing AUTH_DB_PASSWORD}
+      KFZ_REST_DB_PASSWORD: ${REST_DB_PASSWORD:?Missing REST_DB_PASSWORD}
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - postgres-config:/etc/postgresql-custom
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+    restart: unless-stopped
+
+  auth:
+    image: docker.io/supabase/gotrue:v2.199.0
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      API_EXTERNAL_URL: ${LOCAL_URL:-http://localhost:8080}/auth/v1
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: "9999"
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${AUTH_DB_PASSWORD}@db:5432/postgres
+      GOTRUE_SITE_URL: ${LOCAL_URL:-http://localhost:8080}
+      GOTRUE_DISABLE_SIGNUP: "true"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_SECRET: ${JWT_SECRET:?Missing JWT_SECRET}
+      GOTRUE_JWT_ISSUER: ${LOCAL_URL:-http://localhost:8080}/auth/v1
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:9999/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    depends_on:
+      auth:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGDATABASE: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      AUTH_INTERNAL_URL: http://auth:9999
+      AUTH_JWT_ISSUER: ${LOCAL_URL:-http://localhost:8080}/auth/v1
+      JWT_SECRET: ${JWT_SECRET}
+      WORKSHOP_ADMIN_EMAIL: ${WORKSHOP_ADMIN_EMAIL:?Missing WORKSHOP_ADMIN_EMAIL}
+      WORKSHOP_ADMIN_PASSWORD: ${WORKSHOP_ADMIN_PASSWORD:?Missing WORKSHOP_ADMIN_PASSWORD}
+
+  rest:
+    image: docker.io/postgrest/postgrest:v14.18
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${REST_DB_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_DB_MAX_ROWS: "1000"
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_OPENAPI_MODE: disabled
+      PGRST_ADMIN_SERVER_HOST: 127.0.0.1
+      PGRST_ADMIN_SERVER_PORT: "3001"
+    healthcheck:
+      test: ["CMD", "postgrest", "--ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      target: web
+    depends_on:
+      auth:
+        condition: service_healthy
+        restart: true
+      rest:
+        condition: service_healthy
+        restart: true
+    environment:
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?Missing SUPABASE_ANON_KEY}
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  postgres-config:

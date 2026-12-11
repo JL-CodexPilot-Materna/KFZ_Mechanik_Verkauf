@@ -1,0 +1,55 @@
+.booking-section { border-top: 1px solid var(--line); }
+.section-heading > p { margin-top: 10px; color: var(--muted); line-height: 1.55; }
+#booking-title, .booking-details h3 { display: flex; align-items: center; gap: 12px; }
+#booking-title svg, .booking-details h3 svg { flex: 0 0 auto; color: #536937; }
+.booking-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; }
+.calendar-panel, .admin-editor { background: #fffef9; border: 1px solid var(--line); border-radius: 10px; padding: clamp(15px, 2.4vw, 26px); }
+.calendar-panel p, .calendar-notice p { line-height: 1.5; }
+.booking-details h3 { margin-bottom: 8px; }
+.small-text { font-size: .85rem; color: var(--muted); }
+.week-navigation { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 42px; }
+.week-navigation strong { text-align: center; font-size: .94rem; }
+.icon-button, .calendar-days button, .calendar-slots button { display: grid; place-items: center; min-height: 42px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+.icon-button { min-width: 42px; }
+.calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-block: 14px; }
+.calendar-days button { padding: 5px 2px; font-size: clamp(.65rem, 1.15vw, .85rem); }
+.calendar-slots { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 9px; }
+.calendar-slots button { padding-inline: 8px; font-size: .85rem; }
+.calendar-days button[aria-pressed=true], .calendar-slots button[aria-pressed=true] { background: var(--ink); color: white; border-color: var(--ink); }
+.calendar-panel button:disabled, .calendar-form fieldset:disabled button, .admin-page button:disabled { opacity: .55; cursor: not-allowed; }
+.slot-area { min-height: 74px; }
+.slot-area p + p { margin-top: 5px; }
+.slot-area + .small-text { margin-top: 12px; }
+.calendar-form { display: grid; gap: 8px; }
+.calendar-form fieldset { display: grid; min-width: 0; gap: 12px; border: 0; margin: 0; padding: 0; }
+.calendar-form label { display: grid; gap: 5px; font-size: .9rem; font-weight: 650; }
+.calendar-form input, .calendar-form select, .calendar-form textarea { width: 100%; min-width: 0; min-height: 42px; font: inherit; font-weight: 400; color: var(--ink); background: white; border: 1px solid #aeb8a9; border-radius: 5px; padding: 6px 9px; }
+button.button { color: inherit; border: 0; font-family: inherit; cursor: pointer; }
+button.button-text { background: transparent; padding-inline: 5px; }
+button:focus-visible, .calendar-form input:focus-visible, .calendar-form select:focus-visible, .calendar-form textarea:focus-visible { outline: 2px solid #587043; outline-offset: 3px; }
+.calendar-form .button-primary { justify-self: start; }
+.form-error { color: #9c2926; }
+.calendar-notice { margin-block: 12px; border: 1px solid #c9d5b6; background: #e9eedb; border-radius: 8px; padding: 12px 15px; }
+.admin-page h1 { max-width: none; font-size: clamp(2.15rem, 5vw, 4.2rem); overflow-wrap: anywhere; }
+.admin-page .week-navigation { min-width: min(250px, 100%); }
+.admin-toolbar, .form-actions, .entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.admin-toolbar { justify-content: space-between; margin-block: 20px 10px; }
+.admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; margin-top: 20px; }
+.admin-appointments { grid-column: 1 / -1; }
+.admin-grid h2 { font-size: clamp(1.25rem, 2.8vw, 1.75rem); margin-bottom: 10px; }
+.admin-entries { padding: 0; list-style: none; margin-block: 0; }
+.admin-entries li { padding-block: 11px 6px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.admin-entries li + li { margin-top: 6px; }
+.entry-actions button { min-height: 38px; }
+.admin-editor { margin-block: 12px; max-width: 670px; }
+.login-panel { max-width: 440px; }
+.form-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+@media (max-width: 730px) {
+  .booking-grid, .admin-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 460px) {
+  .form-columns { grid-template-columns: minmax(0, 1fr); }
+  .footer-inner { flex-wrap: wrap; gap: 0 10px; }
+}

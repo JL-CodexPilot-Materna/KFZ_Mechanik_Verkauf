@@ -1,0 +1,5 @@
+project_id = "kfz-mechanik-verkauf"
+
+[auth]
+site_url = "http://localhost:5173"
+enable_signup = false

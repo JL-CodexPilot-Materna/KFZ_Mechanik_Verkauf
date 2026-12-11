@@ -4,6 +4,7 @@ import { BookingCalendar } from '../calendar/BookingCalendar'
 import { AdminLoginLink } from '../AdminLoginLink'
 import { errorMessage } from '../calendar/supabase'
 import { workshop } from '../workshop'
+import { VehicleCardGallery } from './VehicleCardGallery'
 import { distanceLabel, jpegUrl, loadVehicle, priceLabel, registrationLabel, vehiclePath, type Vehicle, type VehicleCard } from './vehicles'
 
 export function VehicleList({ vehicles, error, reload }: { vehicles?: VehicleCard[]; error?: string; reload: () => void }) {
@@ -12,14 +13,14 @@ export function VehicleList({ vehicles, error, reload }: { vehicles?: VehicleCar
     {error ? <p role="alert">{error} <button type="button" onClick={reload}>Erneut laden</button></p>
       : !vehicles ? <p role="status">Angebote werden geladen …</p>
       : !vehicles.length ? <p>Aktuell stehen keine Fahrzeuge zum Verkauf.</p>
-      : <div className="vehicle-grid">{vehicles.map((car) => <a className="vehicle-card" key={car.id} href={vehiclePath(car.id)}>
-        {car.cover && <img src={jpegUrl(car.cover)} alt="" loading="lazy" />}
-        <div className="vehicle-card-copy">
+      : <div className="vehicle-grid">{vehicles.map((car) => <article className="vehicle-card" key={car.id}>
+        <VehicleCardGallery key={car.revision} car={car} />
+        <a className="vehicle-card-copy" href={vehiclePath(car.id)}>
           <h3>{car.title}</h3>
           <p>EZ {registrationLabel(car.first_registration)} · {distanceLabel(car.mileage)} · {car.fuel}</p>
           <div className="vehicle-card-price"><strong>{priceLabel(car.price)}</strong><ArrowUpRight size={20} aria-hidden="true" /></div>
-        </div>
-      </a>)}</div>}
+        </a>
+      </article>)}</div>}
   </section>
 }
 

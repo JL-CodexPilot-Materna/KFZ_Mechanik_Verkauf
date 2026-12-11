@@ -57,6 +57,7 @@ test('Entwurf, Galerie, Veröffentlichung und Buchung mit dauerhaftem Fahrzeugbe
     await db.exec('set role anon')
     const [card] = await list()
     assert.equal(card.cover, photo)
+    assert.equal(card.photo_count, 2)
     assert.equal(card.photos, undefined)
     assert.equal((await detail()).description, 'Fahrzeugbeschreibung')
     await bookByTitle(legacyId, 'Kombi')

@@ -3,8 +3,20 @@
 .vehicle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 18px; }
 .vehicle-card { display: grid; grid-template-rows: auto 1fr; overflow: hidden; background: #fffef9; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; }
 .vehicle-card:hover { border-color: #687c4d; }
-.vehicle-card > img, .vehicle-entries img { display: block; width: 100%; aspect-ratio: 1.65; object-fit: cover; background: var(--line); }
-.vehicle-card-copy { display: flex; flex-direction: column; gap: 8px; padding: 18px; overflow-wrap: anywhere; }
+.card-gallery { position: relative; }
+.card-gallery-link { display: block; touch-action: pan-y pinch-zoom; }
+.card-gallery-link img, .vehicle-entries img { display: block; width: 100%; aspect-ratio: 1.65; object-fit: cover; background: var(--line); }
+.photo-arrow { position: absolute; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: #172a29e8; color: white; cursor: pointer; opacity: 0; pointer-events: none; }
+.photo-arrow.previous { left: 8px; }
+.photo-arrow.next { right: 8px; }
+@media (hover: hover) {
+  .card-gallery:hover .photo-arrow { opacity: 1; pointer-events: auto; }
+}
+.card-gallery:has(:focus-visible) .photo-arrow { opacity: 1; pointer-events: auto; }
+.photo-arrow:focus-visible { outline: 3px solid white; }
+.gallery-error { padding: 8px; color: var(--ink); }
+.vehicle-card-copy { display: flex; flex-direction: column; gap: 8px; padding: 18px; overflow-wrap: anywhere; text-decoration: none; }
+.vehicle-card a:focus-visible { outline-offset: -4px; }
 .vehicle-card-copy h3 { font-size: 1.25rem; }
 .vehicle-card-copy p { color: var(--muted); line-height: 1.5; }
 .vehicle-card-price { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 12px; }

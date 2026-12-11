@@ -13,9 +13,10 @@ export type VehicleCard = {
   transmission: string
   published: boolean
   cover: string | null
+  photo_count: number
 }
 
-export type Vehicle = VehicleCard & { description: string; photos: string[] }
+export type Vehicle = Omit<VehicleCard, 'photo_count'> & { description: string; photos: string[] }
 
 export function useVehicles(manage = false) {
   const [revision, setRevision] = useState(0)

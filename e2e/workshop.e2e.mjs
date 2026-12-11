@@ -38,8 +38,8 @@ after(async () => {
   if (adminToken) await request('/auth/v1/logout?scope=local', {}, adminToken)
 })
 
-async function newPage(t) {
-  const context = await browser.newContext({ baseURL: LOCAL_URL, locale: 'de-DE', timezoneId: 'Europe/Berlin' })
+async function newPage(t, options = {}) {
+  const context = await browser.newContext({ baseURL: LOCAL_URL, locale: 'de-DE', timezoneId: 'Europe/Berlin', ...options })
   t.after(() => context.close())
   return context.newPage()
 }
@@ -67,6 +67,56 @@ async function checkAdminLoginNavigation(page, sourceUrl) {
 test('Admin-Login in der Hauptnavigation öffnet auf Desktop und Mobilgeräten das Anmeldeformular', async (t) => {
   await checkAdminLoginNavigation(await newPage(t), '/')
 })
+
+async function checkOverviewGallery(page, title) {
+  const gallery = page.getByRole('group', { name: 'Fotos von ' + title })
+  const next = gallery.getByRole('button', { name: 'Nächstes Foto' })
+  const previous = gallery.getByRole('button', { name: 'Vorheriges Foto' })
+  const picture = (number) => gallery.getByRole('img', { name: title + ', Foto ' + number + ' von 3' })
+  const url = page.url()
+  await picture(1).waitFor()
+  await page.getByRole('heading', { name: title, exact: true }).hover()
+  const opacity = (button) => button.evaluate((element) => getComputedStyle(element).opacity)
+  assert.equal(await opacity(next), '0')
+  await picture(1).hover()
+  assert.equal(await opacity(previous), '1')
+  await next.click()
+  await picture(2).waitFor()
+  const second = await picture(2).getAttribute('src')
+  await next.click()
+  await picture(3).waitFor()
+  assert.notEqual(await picture(3).getAttribute('src'), second)
+  await next.click()
+  await picture(1).waitFor()
+  assert.notEqual(await picture(1).getAttribute('src'), second)
+  await previous.click()
+  await picture(3).waitFor()
+  await page.getByRole('heading', { name: title, exact: true }).hover()
+  assert.equal(await opacity(previous), '0')
+  await gallery.getByRole('link').focus()
+  await page.keyboard.press('Tab')
+  assert.ok(await previous.evaluate((element) => element === document.activeElement))
+  assert.equal(await opacity(previous), '1')
+  await page.keyboard.press('Enter')
+  await picture(2).waitFor()
+  assert.equal(page.url(), url)
+}
+
+async function checkTouchGallery(t, title) {
+  const page = await newPage(t, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+  await page.goto('/#fahrzeuge')
+  const first = page.getByRole('img', { name: title + ', Foto 1 von 3' })
+  await first.scrollIntoViewIfNeeded()
+  const box = await first.boundingBox()
+  const x = box.x + box.width * 0.8
+  const y = box.y + box.height / 2
+  const input = await page.context().newCDPSession(page)
+  await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 80, y }] })
+  await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.getByRole('img', { name: title + ', Foto 2 von 3' }).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/')
+}
 
 async function bookingWindow(t, start, end) {
   const day = shiftDay(berlinDay(), 1)
@@ -154,12 +204,25 @@ test('Inserat mit Foto pflegen, E-Mail-Link prüfen und Fahrzeugbesichtigung buc
   await admin.getByText('Das Inserat ist als Entwurf gespeichert.').waitFor()
   const row = admin.getByRole('listitem').filter({ has: admin.getByRole('heading', { name: title }) })
   await row.getByRole('button', { name: 'Bearbeiten' }).click()
+  const extraPhotos = await admin.evaluate(() => ['#346648', '#7283bc'].map((color) => {
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')
+    context.fillStyle = color
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/png').split(',')[1]
+  }))
+  await admin.getByLabel('Fahrzeugfotos hinzufügen').setInputFiles(extraPhotos.map((data, index) => ({
+    name: 'ansicht-' + (index + 2) + '.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64'),
+  })))
+  await admin.getByAltText('Fahrzeugfoto 3').waitFor()
   await admin.getByLabel('Beschreibung').fill('Frische Inspektion und neue Reifen.')
   await admin.getByLabel('Auf der Werkstattseite veröffentlichen').check()
   await admin.getByRole('button', { name: 'Inserat speichern' }).click()
   await admin.getByText('Das Inserat ist veröffentlicht.').waitFor()
 
   await customer.goto('/#fahrzeuge')
+  await checkOverviewGallery(customer, title)
+  await checkTouchGallery(t, title)
   await customer.getByRole('link').filter({ has: customer.getByRole('heading', { name: title }) }).click()
   await customer.getByRole('heading', { name: title, exact: true }).waitFor()
   await customer.getByText('Frische Inspektion und neue Reifen.').waitFor()

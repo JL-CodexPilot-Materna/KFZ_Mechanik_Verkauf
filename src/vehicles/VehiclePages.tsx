@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, Mail, Wrench } from 'lucide-react'
 import { BookingCalendar } from '../calendar/BookingCalendar'
+import { AdminLoginLink } from '../AdminLoginLink'
 import { errorMessage } from '../calendar/supabase'
 import { workshop } from '../workshop'
 import { distanceLabel, jpegUrl, loadVehicle, priceLabel, registrationLabel, vehiclePath, type Vehicle, type VehicleCard } from './vehicles'
@@ -46,7 +47,10 @@ export function VehiclePage({ id }: { id: string }) {
   return <>
     <header className="site-header"><div className="container header-inner">
       <a className="brand" href="/"><span className="brand-icon"><Wrench size={21} aria-hidden="true" /></span>{workshop.name}</a>
-      <a className="button button-text" href="/#fahrzeuge"><ArrowLeft size={17} aria-hidden="true" /> Alle Fahrzeuge</a>
+      <nav aria-label="Hauptnavigation">
+        <a className="button button-text" href="/#fahrzeuge"><ArrowLeft size={17} aria-hidden="true" /> Alle Fahrzeuge</a>
+        <AdminLoginLink />
+      </nav>
     </div></header>
     <main>
       <section className="container section vehicle-detail">

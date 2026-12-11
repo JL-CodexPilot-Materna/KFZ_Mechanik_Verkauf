@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUpRight, Check, Clock3, Mail, MapPin, Phone, Wrench, X } from 'lucide-react'
 import workshopPhoto from './assets/werkstatt.png'
 import { AdminPage } from './calendar/AdminPage'
+import { AdminLoginLink } from './AdminLoginLink'
 import { BookingCalendar } from './calendar/BookingCalendar'
 import { workshop } from './workshop'
 import { VehicleList, VehiclePage } from './vehicles/VehiclePages'
@@ -32,6 +33,7 @@ function WorkshopPage() {
             <a href="#fahrzeuge">Fahrzeuge</a>
             <a href="#termine">Termine</a>
             <a href="#kontakt">Kontakt <ArrowUpRight size={15} aria-hidden="true" /></a>
+            <AdminLoginLink />
           </nav>
         </div>
       </header>

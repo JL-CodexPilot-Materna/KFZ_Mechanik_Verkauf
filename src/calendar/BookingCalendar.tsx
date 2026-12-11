@@ -4,6 +4,7 @@ import { appointmentKinds, field, type AppointmentKind } from './calendar-model'
 import { appointmentLabel, berlinDay, berlinTime, dayLabel, shiftDay, weekStart } from './dates'
 import { CalendarError, errorMessage, rpc, supabase } from './supabase'
 import { WeekNavigation } from './WeekNavigation'
+import { ContactFields } from './ContactFields'
 import type { VehicleCard } from '../vehicles/vehicles'
 
 type Slot = { starts_at: string }
@@ -18,6 +19,7 @@ export function BookingCalendar({ vehicle, vehicles }: { vehicle?: VehicleChoice
   const [revision, setRevision] = useState(0)
   const [day, setDay] = useState(today)
   const [slot, setSlot] = useState('')
+  const [formOpen, setFormOpen] = useState(false)
   const [kind, setKind] = useState<AppointmentKind>(vehicle ? 'vehicle_viewing' : 'repair_inspection')
   const [viewingTitle, setViewingTitle] = useState('')
   const [booking, setBooking] = useState('')
@@ -35,8 +37,8 @@ export function BookingCalendar({ vehicle, vehicles }: { vehicle?: VehicleChoice
   }, [week, revision])
 
   const current = result?.week === week ? result : undefined
-  const slots = current?.slots ?? []
   const selectedDay = day >= week && day < shiftDay(week, 7) && day >= today ? day : week < today ? today : week
+  const daySlots = current?.slots?.filter(({ starts_at }) => berlinDay(starts_at) === selectedDay) ?? []
 
   async function book(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -48,23 +50,29 @@ export function BookingCalendar({ vehicle, vehicles }: { vehicle?: VehicleChoice
       p_email: field(form, 'email'),
       p_phone: field(form, 'phone'),
     }
-    const choice = vehicle ?? vehicles?.find((item) => item.id === field(form, 'vehicle_id'))
-    const viewing = kind === 'vehicle_viewing'
-    if (viewing && !choice) { setError('Bitte wählen Sie ein inseriertes Fahrzeug.'); return }
-    const payload = viewing ? { ...contact, p_vehicle_id: choice!.id } : { ...contact, p_kind: kind, p_vehicle: '' }
+    const choice = kind === 'vehicle_viewing'
+      ? vehicle ?? vehicles?.find((item) => item.id === field(form, 'vehicle_id'))
+      : undefined
+    if (kind === 'vehicle_viewing' && !choice) { setError('Bitte wählen Sie ein inseriertes Fahrzeug.'); return }
+    const payload = choice ? { ...contact, p_vehicle_id: choice.id } : { ...contact, p_kind: kind, p_vehicle: '' }
     const signature = JSON.stringify(payload)
     if (request.current?.payload !== signature) request.current = { id: crypto.randomUUID(), payload: signature }
     setSaving(true)
     setError('')
     try {
-      const confirmed = await rpc<string>(viewing ? 'book_vehicle_viewing' : 'book_workshop_slot', { ...payload, p_request_id: request.current.id })
-      setViewingTitle(viewing ? choice!.title : '')
+      const confirmed = await rpc<string>(choice ? 'book_vehicle_viewing' : 'book_workshop_slot', { ...payload, p_request_id: request.current.id })
+      setViewingTitle(choice?.title ?? '')
       setBooking(confirmed)
+      setFormOpen(false)
       setSlot('')
       setRevision((value) => value + 1)
       request.current = null
     } catch (reason) {
-      if (reason instanceof CalendarError && reason.code === 'P0002') request.current = null
+      if (reason instanceof CalendarError && reason.code === 'P0002') {
+        request.current = null
+        setSlot('')
+        setResult(undefined)
+      }
       setError(errorMessage(reason))
       setRevision((value) => value + 1)
     } finally {
@@ -97,11 +105,11 @@ export function BookingCalendar({ vehicle, vehicles }: { vehicle?: VehicleChoice
               {current?.slots && (
                 <>
                   <p><strong>{dayLabel(selectedDay)}</strong></p>
-                  {slots.some(({ starts_at }) => berlinDay(starts_at) === selectedDay) ? (
+                  {daySlots.length > 0 ? (
                     <div className="calendar-slots" role="group" aria-label="Freie Uhrzeiten">
-                      {slots.filter(({ starts_at }) => berlinDay(starts_at) === selectedDay).map(({ starts_at }) => (
+                      {daySlots.map(({ starts_at }) => (
                         <button type="button" key={starts_at} aria-pressed={slot === starts_at} disabled={saving}
-                          onClick={() => { setSlot(starts_at); setBooking(''); setError('') }}>{berlinTime(starts_at)} Uhr</button>
+                          onClick={() => { setSlot(starts_at); setFormOpen(true); setBooking(''); setError('') }}>{berlinTime(starts_at)} Uhr</button>
                       ))}
                     </div>
                   ) : <p>Für diesen Tag sind keine freien Termine verfügbar.</p>}
@@ -119,10 +127,10 @@ export function BookingCalendar({ vehicle, vehicles }: { vehicle?: VehicleChoice
                 {viewingTitle && <p>{viewingTitle}</p>}
                 <p className="small-text">Die Besichtigung dauert 30 Minuten.</p>
               </div>
-            ) : slot ? (
+            ) : formOpen ? (
               <form className="calendar-form" onSubmit={book}>
                 <h3>Ihre Buchung</h3>
-                <p>{appointmentLabel(slot)}</p>
+                <p>{slot ? appointmentLabel(slot) : 'Bitte wählen Sie eine freie Uhrzeit.'}</p>
                 <fieldset disabled={saving}>
                   {vehicle ? <p><strong>Fahrzeugbesichtigung</strong><br />{vehicle.title}</p> : <>
                     <label>Terminart<select value={kind} onChange={(event) => setKind(event.target.value as AppointmentKind)}>
@@ -134,10 +142,8 @@ export function BookingCalendar({ vehicle, vehicles }: { vehicle?: VehicleChoice
                       {vehicles?.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
                     </select></label>}
                   </>}
-                  <label>Name<input name="name" autoComplete="name" required minLength={2} maxLength={100} /></label>
-                  <label>E-Mail-Adresse<input name="email" type="email" autoComplete="email" required maxLength={254} /></label>
-                  <label>Telefonnummer<input name="phone" type="tel" autoComplete="tel" required maxLength={40} /></label>
-                  <button className="button button-primary" type="submit">{saving ? 'Buchung wird gespeichert …' : 'Verbindlich buchen'}</button>
+                  <ContactFields requireContact />
+                  <button className="button button-primary" type="submit" disabled={!slot}>{saving ? 'Buchung wird gespeichert …' : 'Verbindlich buchen'}</button>
                 </fieldset>
                 {error && <p className="form-error" role="alert">{error}</p>}
               </form>

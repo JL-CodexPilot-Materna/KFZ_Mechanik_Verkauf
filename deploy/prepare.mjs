@@ -1,5 +1,6 @@
-import { createHmac } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createAnonKey } from '../scripts/anon-key.mjs'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { parseEnv } from 'node:util'
 import { fileURLToPath } from 'node:url'
@@ -22,9 +23,13 @@ function credential(key, minimum) {
 }
 
 const host = required('PUBLIC_HOST')
-if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(host) || !host.includes('.')) throw new Error('PUBLIC_HOST muss ein DNS-Name sein.')
+const dnsLabel = /^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/
+const labels = host.split('.')
+if (host.length > 253 || labels.length < 2 || !labels.every((label) => dnsLabel.test(label))) {
+  throw new Error('PUBLIC_HOST muss ein DNS-Name sein.')
+}
 const namespace = required('NAMESPACE')
-if (!/^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/.test(namespace)) throw new Error('Ungültiger NAMESPACE.')
+if (!dnsLabel.test(namespace)) throw new Error('Ungültiger NAMESPACE.')
 const values = {
   host,
   images: { db: required('DB_IMAGE'), migrate: required('MIGRATE_IMAGE'), web: required('WEB_IMAGE') },
@@ -44,23 +49,30 @@ const postgres = credential('POSTGRES_PASSWORD', 16)
 const auth = credential('AUTH_DB_PASSWORD', 16)
 const rest = credential('REST_DB_PASSWORD', 16)
 const jwt = credential('JWT_SECRET', 32)
-const expiry = Date.parse(required('ANON_KEY_VALID_UNTIL') + 'T00:00:00Z') / 1000
-if (!Number.isFinite(expiry) || expiry <= Date.now() / 1000) throw new Error('ANON_KEY_VALID_UNTIL muss in der Zukunft liegen.')
-const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
-const payload = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ role: 'anon', iss: 'supabase', exp: expiry })].join('.')
-const anon = payload + '.' + createHmac('sha256', jwt).update(payload).digest('base64url')
+const expiryDay = required('ANON_KEY_VALID_UNTIL')
+const expiry = new Date(expiryDay + 'T00:00:00Z')
+if (!Number.isFinite(expiry.getTime()) || expiry.toISOString().slice(0, 10) !== expiryDay || expiry.getTime() <= Date.now()) {
+  throw new Error('ANON_KEY_VALID_UNTIL muss ein gültiges zukünftiges Datum im Format JJJJ-MM-TT sein.')
+}
 const secret = {
   apiVersion: 'v1', kind: 'Secret', metadata: { name: values.secretName, namespace }, type: 'Opaque',
   stringData: {
     POSTGRES_PASSWORD: postgres, PGPASSWORD: postgres, KFZ_AUTH_DB_PASSWORD: auth, KFZ_REST_DB_PASSWORD: rest,
     GOTRUE_DB_DATABASE_URL: 'postgres://supabase_auth_admin:' + encodeURIComponent(auth) + '@db:5432/postgres',
     PGRST_DB_URI: 'postgres://authenticator:' + encodeURIComponent(rest) + '@db:5432/postgres',
-    GOTRUE_JWT_SECRET: jwt, PGRST_JWT_SECRET: jwt, JWT_SECRET: jwt, SUPABASE_ANON_KEY: anon,
+    GOTRUE_JWT_SECRET: jwt, PGRST_JWT_SECRET: jwt, JWT_SECRET: jwt, SUPABASE_ANON_KEY: createAnonKey(jwt, expiry.getTime() / 1000),
     WORKSHOP_ADMIN_EMAIL: required('WORKSHOP_ADMIN_EMAIL'), WORKSHOP_ADMIN_PASSWORD: credential('WORKSHOP_ADMIN_PASSWORD', 16),
   },
 }
 await mkdir(output, { recursive: true, mode: 0o700 })
 for (const [file, content] of [['secret.json', secret], ['values.json', values]]) {
-  await writeFile(join(output, file), JSON.stringify(content, null, 2) + '\n', { mode: 0o600 })
+  // A fresh file enforces the creation mode even when replacing an older, more permissive file.
+  const temporary = join(output, '.' + file + '.' + randomUUID())
+  try {
+    await writeFile(temporary, JSON.stringify(content, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+    await rename(temporary, join(output, file))
+  } finally {
+    await rm(temporary, { force: true })
+  }
 }
 console.log('Cloud-Dateien lokal erzeugt. Ziel-Namespace: ' + namespace)

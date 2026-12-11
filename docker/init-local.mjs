@@ -1,4 +1,5 @@
-import { createHmac, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
+import { createAnonKey } from '../scripts/anon-key.mjs'
 import { writeFile } from 'node:fs/promises'
 
 const e2e = process.argv.includes('--e2e')
@@ -7,13 +8,8 @@ const port = e2e ? 18081 : 8080
 const file = new URL('../' + filename, import.meta.url)
 const secret = () => randomBytes(32).toString('hex')
 const jwtSecret = secret()
-const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
 const issuedAt = Math.floor(Date.now() / 1000)
-const payload = [
-  encode({ alg: 'HS256', typ: 'JWT' }),
-  encode({ iss: 'supabase', role: 'anon', iat: issuedAt, exp: issuedAt + 5 * 365 * 86400 }),
-].join('.')
-const signature = createHmac('sha256', jwtSecret).update(payload).digest('base64url')
+const expiresAt = issuedAt + 5 * 365 * 86400
 
 const configuration = [
   'LOCAL_PORT=' + port,
@@ -22,7 +18,7 @@ const configuration = [
   'AUTH_DB_PASSWORD=' + secret(),
   'REST_DB_PASSWORD=' + secret(),
   'JWT_SECRET=' + jwtSecret,
-  'SUPABASE_ANON_KEY=' + payload + '.' + signature,
+  'SUPABASE_ANON_KEY=' + createAnonKey(jwtSecret, expiresAt, issuedAt),
   'WORKSHOP_ADMIN_EMAIL=werkstatt@example.test',
   'WORKSHOP_ADMIN_PASSWORD=' + randomBytes(18).toString('base64url'),
 ].join('\n')

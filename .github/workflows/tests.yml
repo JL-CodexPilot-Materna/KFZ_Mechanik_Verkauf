@@ -19,7 +19,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --dir e2e install --frozen-lockfile
           pnpm --dir e2e exec playwright-core install --with-deps chromium
-      - name: Datenbanktests
+      - name: Datenbank- und Konfigurationstests
         run: pnpm test
       - name: Testumgebung vorbereiten
         run: node docker/init-local.mjs --e2e

@@ -17,6 +17,13 @@ test('calendar migration, Supabase roles and booking lifecycle', async () => {
         ((now() at time zone 'Europe/Berlin')::date + 2)::text as next
     `)
     const { day, next } = dates.rows[0]
+    // Imported bookings made before listings existed have a title but no vehicle_id.
+    const historicalId = randomUUID()
+    const historicalStart = '2020-05-04T10:00:00Z'
+    await db.query(`insert into workshop_private.appointments
+      (id, starts_at, ends_at, kind, source, customer_name, email, phone, vehicle)
+      values ($1,$2::timestamptz,$2::timestamptz + interval '30 minutes','vehicle_viewing','online',
+        'Anna Muster','anna@example.com','0123 456789','Früheres Angebot')`, [historicalId, historicalStart])
     const local = (time) => day + 'T' + time
     const utc = async (time) => (await db.query(
       "select ($1::timestamp at time zone 'Europe/Berlin')::text as start", [local(time)],
@@ -31,6 +38,10 @@ test('calendar migration, Supabase roles and booking lifecycle', async () => {
     )).rows[0].data
 
     await db.exec('set role anon')
+    const replay = (email) => db.query(`select public.book_workshop_slot($1,$2,'vehicle_viewing',
+      'Anna Muster',$3,'0123 456789','Früheres Angebot') as booked`, [historicalId, historicalStart, email])
+    assert.equal(Date.parse((await replay('anna@example.com')).rows[0].booked), Date.parse(historicalStart))
+    await assert.rejects(() => replay('andere@example.com'), /nicht mehr verfügbar/)
     assert.deepEqual(await list(), [])
     await assert.rejects(() => schedule(), /permission denied/)
     await assert.rejects(() => db.query('select * from workshop_private.appointments'), /permission denied/)
@@ -71,12 +82,12 @@ test('calendar migration, Supabase roles and booking lifecycle', async () => {
     assert.equal((await schedule()).appointments[0].id, manualId)
 
     await db.exec('set role anon')
-    const book = async (time, id, phone = '0123 456789', vehicle = 'VW Golf') => db.query(`
-      select public.book_workshop_slot($1, $2, 'vehicle_viewing', 'Anna Muster', 'anna@example.com', $3, $4) as booked
-    `, [id, await utc(time), phone, vehicle])
+    const book = async (time, id, phone = '0123 456789', kind = 'repair_inspection') => db.query(`
+      select public.book_workshop_slot($1, $2, $3, 'Anna Muster', 'anna@example.com', $4, '') as booked
+    `, [id, await utc(time), kind, phone])
     const requestId = randomUUID()
     await assert.rejects(() => book('11:00', requestId, ''), /Kontaktdaten/)
-    await assert.rejects(() => book('11:00', requestId, '0123 456789', ''), /Kontaktdaten/)
+    await assert.rejects(() => book('11:00', requestId, '0123 456789', 'vehicle_viewing'), /Kontaktdaten/)
     await assert.rejects(() => book('10:30', requestId), /nicht mehr frei/)
     await book('11:00', requestId)
     await book('11:00', requestId)

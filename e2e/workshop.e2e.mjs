@@ -44,6 +44,30 @@ async function newPage(t) {
   return context.newPage()
 }
 
+async function checkAdminLoginNavigation(page, sourceUrl) {
+  for (const width of [320, 390, 851, 1280]) {
+    const height = 800
+    await page.setViewportSize({ width, height })
+    await page.goto(sourceUrl)
+    const login = page.getByRole('navigation', { name: 'Hauptnavigation' })
+      .getByRole('link', { name: 'Admin-Login', exact: true })
+    await login.waitFor({ state: 'visible' })
+    // Check before clicking because Playwright can scroll an off-screen link into view.
+    const box = await login.boundingBox()
+    assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height,
+      'Admin-Login muss bei ' + width + ' px ohne Scrollen sichtbar sein (' + sourceUrl + ').')
+    await login.click()
+    await page.waitForURL(new URL('/admin', LOCAL_URL).href)
+    await page.getByLabel('E-Mail-Adresse', { exact: true }).waitFor()
+    await page.getByLabel('Passwort', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Anmelden', exact: true }).waitFor()
+  }
+}
+
+test('Admin-Login in der Hauptnavigation öffnet auf Desktop und Mobilgeräten das Anmeldeformular', async (t) => {
+  await checkAdminLoginNavigation(await newPage(t), '/')
+})
+
 async function bookingWindow(t, start, end) {
   const day = shiftDay(berlinDay(), 1)
   const weekday = new Date(day + 'T12:00:00Z').getUTCDay() || 7
@@ -96,7 +120,10 @@ test('Zwei Gäste buchen gleichzeitig denselben Termin zur Fahrzeugvorführung',
   assert.equal(bookings.filter((response) => response.ok()).length, 1)
   assert.equal((await bookings[1 - winner].json()).code, 'P0002')
   await pages[winner].getByRole('heading', { name: 'Termin bestätigt' }).waitFor()
-  await pages[1 - winner].getByRole('alert').filter({ hasText: 'nicht mehr frei' }).waitFor()
+  const otherCustomer = pages[1 - winner]
+  await otherCustomer.getByRole('alert').filter({ hasText: 'nicht mehr frei' }).waitFor()
+  assert.ok(await otherCustomer.getByRole('button', { name: 'Verbindlich buchen' }).isDisabled())
+  assert.equal(await otherCustomer.getByLabel('E-Mail-Adresse').inputValue(), slot.email)
   const matches = (await slot.appointments()).filter((a) => Date.parse(a.starts_at) === Date.parse(timestamp))
   assert.equal(matches.length, 1)
   assert.equal(matches[0].customer_name, 'Testperson ' + winner)
@@ -109,10 +136,12 @@ test('Inserat mit Foto pflegen, E-Mail-Link prüfen und Fahrzeugbesichtigung buc
   const admin = await newPage(t)
   const customer = await newPage(t)
   const title = 'Kombi & TÜV ' + randomUUID().slice(0, 8)
-  await admin.goto('/admin#fahrzeuge')
+  await admin.goto('/')
+  await admin.getByRole('link', { name: 'Admin-Login', exact: true }).click()
   await admin.getByLabel('E-Mail-Adresse').fill(WORKSHOP_ADMIN_EMAIL)
   await admin.getByLabel('Passwort').fill(WORKSHOP_ADMIN_PASSWORD)
   await admin.getByRole('button', { name: 'Anmelden', exact: true }).click()
+  await admin.getByRole('link', { name: 'Fahrzeuginserate', exact: true }).click()
   await admin.getByRole('button', { name: 'Neues Inserat' }).click()
   for (const [label, value] of [
     ['Fahrzeugbezeichnung', title], ['Preis (€)', '7990'], ['Erstzulassung', '2018-03'],
@@ -155,6 +184,8 @@ test('Inserat mit Foto pflegen, E-Mail-Link prüfen und Fahrzeugbesichtigung buc
   assert.equal(matches.length, 1)
   assert.equal(matches[0].vehicle_id, new URL(detailUrl).pathname.split('/').pop())
   assert.equal(matches[0].vehicle, title)
+
+  await checkAdminLoginNavigation(customer, detailUrl)
 
   await row.getByRole('button', { name: 'Bearbeiten' }).click()
   await admin.getByRole('button', { name: 'Inserat entfernen' }).click()

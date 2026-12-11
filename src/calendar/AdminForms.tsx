@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { appointmentKinds, appointmentSources, field, weekdays, type Appointment, type AppointmentKind, type Block, type BookingHours } from './calendar-model'
 import { berlinInput } from './dates'
+import { ContactFields } from './ContactFields'
 import { errorMessage, rpc } from './supabase'
 
 function useSave(onSaved: () => void) {
@@ -127,11 +128,7 @@ export function AppointmentForm({ entry, onSaved, onCancel }: FormProps<Appointm
           {Object.entries(appointmentKinds).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
         {kind === 'vehicle_viewing' && <label>Fahrzeug<input name="vehicle" required maxLength={120} defaultValue={entry?.vehicle} /></label>}
-        <label>Name<input name="name" required minLength={2} maxLength={100} defaultValue={entry?.customer_name} /></label>
-        <div className="form-columns">
-          <label>E-Mail-Adresse<input type="email" name="email" maxLength={254} required={online} defaultValue={entry?.email ?? ''} /></label>
-          <label>Telefonnummer<input type="tel" name="phone" maxLength={40} required={online} defaultValue={entry?.phone ?? ''} /></label>
-        </div>
+        <ContactFields entry={entry} requireContact={online} />
         <label>Interne Notiz (optional)<textarea name="notes" rows={2} maxLength={500} defaultValue={entry?.notes} /></label>
         <SaveButtons onCancel={onCancel} />
       </fieldset>

@@ -12,10 +12,10 @@ test('Entwurf, Galerie, Veröffentlichung und Buchung mit dauerhaftem Fahrzeugbe
   const photo = Buffer.from([255, 216, 255, 224, 0, 0, 255, 217]).toString('base64')
   const list = async (manage = false) => (await db.query('select * from public.workshop_vehicles($1)', [manage])).rows
   const detail = async (manage = false) => (await db.query('select public.workshop_vehicle($1,$2) as car', [car, manage])).rows[0].car
-  const save = (revision, published, title, photos = null) => db.query(`
+  const save = (revision, published, title, photos = null, id = car) => db.query(`
     select public.save_workshop_vehicle($1,$2,$3,12500,'2018-05-01',95000,81,'Benzin','Manuell',
       'Fahrzeugbeschreibung',$4,$5,$6)
-  `, [car, revision, title, published, photos?.[0] ?? null, photos])
+  `, [id, revision, title, published, photos?.[0] ?? null, photos])
   const remove = (revision) => db.query('select public.remove_workshop_vehicle($1,$2)', [car, revision])
   try {
     await migrate(db)
@@ -44,11 +44,22 @@ test('Entwurf, Galerie, Veröffentlichung und Buchung mit dauerhaftem Fahrzeugbe
       from (select (now() at time zone 'Europe/Berlin')::date + 1 as d) tomorrow`)).rows[0]
     const book = (id, vehicle = car) => db.query(`select public.book_vehicle_viewing(
       $1,$2,$3,'Testperson','kunde@example.test','0301234567')`, [id, start, vehicle])
+    const legacyId = randomUUID()
+    const bookByTitle = (id, title) => db.query(`select public.book_workshop_slot(
+      $1,$2::timestamptz + interval '30 minutes','vehicle_viewing','Testperson','kunde@example.test','0301234567',$3)`,
+    [id, start, title])
+    const secondCar = randomUUID()
+    await save(0, true, 'Kombi', [photo], secondCar)
+    await db.exec('set role anon')
+    await assert.rejects(() => bookByTitle(legacyId, 'Kombi'), /gewünschte Inserat/)
+    await db.exec('set role authenticated')
+    await db.query('select public.remove_workshop_vehicle($1,1)', [secondCar])
     await db.exec('set role anon')
     const [card] = await list()
     assert.equal(card.cover, photo)
     assert.equal(card.photos, undefined)
     assert.equal((await detail()).description, 'Fahrzeugbeschreibung')
+    await bookByTitle(legacyId, 'Kombi')
     await book(request)
     await book(request)
     await assert.rejects(() => book(randomUUID()), /nicht mehr frei/)
@@ -57,6 +68,7 @@ test('Entwurf, Galerie, Veröffentlichung und Buchung mit dauerhaftem Fahrzeugbe
     await save(2, false, 'Neuer Titel')
     assert.deepEqual((await detail(true)).photos, [photo, photo])
     await assert.rejects(() => book(randomUUID()), /nicht mehr angeboten/)
+    await assert.rejects(() => bookByTitle(randomUUID(), 'Neuer Titel'), /nicht mehr angeboten/)
     await book(request)
     await save(3, true, 'Neuer Titel')
     await remove(4)
@@ -64,9 +76,13 @@ test('Entwurf, Galerie, Veröffentlichung und Buchung mit dauerhaftem Fahrzeugbe
     assert.equal(await detail(true), null)
     await book(request)
     await assert.rejects(() => book(randomUUID()), /nicht mehr angeboten/)
+    await bookByTitle(legacyId, 'Kombi')
+    await assert.rejects(() => bookByTitle(randomUUID(), 'Kombi'), /nicht mehr angeboten/)
     const schedule = (await db.query('select public.workshop_admin_schedule($1::date,$1::date+1) as data', [day])).rows[0].data
-    assert.equal(schedule.appointments.length, 1)
-    assert.equal(schedule.appointments[0].vehicle_id, car)
-    assert.equal(schedule.appointments[0].vehicle, 'Kombi')
+    assert.deepEqual(schedule.appointments.map((a) => a.id), [request, legacyId])
+    for (const appointment of schedule.appointments) {
+      assert.equal(appointment.vehicle_id, car)
+      assert.equal(appointment.vehicle, 'Kombi')
+    }
   } finally { await db.close() }
 })

@@ -38,8 +38,6 @@ test('Entwurf, Galerie, Veröffentlichung und Buchung mit dauerhaftem Fahrzeugbe
     await assert.rejects(() => save(1, true, 'Veraltet'), /geändert/)
     assert.equal((await detail(true)).photos.length, 2)
 
-    await db.exec(`select public.save_workshop_hours(null,
-      extract(isodow from (now() at time zone 'Europe/Berlin')::date + 1)::smallint, '10:00','11:00')`)
     const { day, start } = (await db.query(`select d::text as day, (d + time '10:00') at time zone 'Europe/Berlin' as start
       from (select (now() at time zone 'Europe/Berlin')::date + 1 as d) tomorrow`)).rows[0]
     const book = (id, vehicle = car) => db.query(`select public.book_vehicle_viewing(

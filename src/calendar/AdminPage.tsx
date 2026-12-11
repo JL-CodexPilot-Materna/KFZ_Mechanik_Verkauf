@@ -164,12 +164,13 @@ function ScheduleManager() {
       <div className="admin-toolbar">
         <WeekNavigation week={week} onChange={setWeek} />
         <div className="form-actions">
-          <button className="button button-text" type="button" onClick={() => openEditor({ type: 'hours' })}><Plus size={16} aria-hidden="true" /> Buchungszeit</button>
           <button className="button button-text" type="button" onClick={() => openEditor({ type: 'block' })}><Plus size={16} aria-hidden="true" /> Sperre</button>
+          <button className="button button-text" type="button" onClick={() => openEditor({ type: 'hours' })}><Plus size={16} aria-hidden="true" /> Buchungszeit</button>
           <button className="button button-primary" type="button" onClick={() => openEditor({ type: 'appointment' })}><Plus size={16} aria-hidden="true" /> Manueller Termin</button>
         </div>
       </div>
       <p className="small-text">Zeitzone Europe/Berlin · 30 Minuten pro Termin</p>
+      <p className="small-text">Standardmäßig sind Besichtigungen täglich von 08:00 bis 17:00 Uhr buchbar. Für Urlaub, Krankheit oder einzelne Pausen wählen Sie „Sperre“.</p>
       {editor?.type === 'hours' && <HoursForm key={editor.entry?.id ?? 'new-hours'} entry={editor.entry} onSaved={() => saved('Buchungszeit wurde gespeichert.')} onCancel={() => setEditor(undefined)} />}
       {editor?.type === 'block' && <BlockForm key={editor.entry?.id ?? 'new-block'} entry={editor.entry} onSaved={() => saved('Sperre wurde gespeichert.')} onCancel={() => setEditor(undefined)} />}
       {editor?.type === 'appointment' && <AppointmentForm key={editor.entry?.id ?? 'new-appointment'} entry={editor.entry} onSaved={() => saved('Termin wurde gespeichert. Wählen Sie bei Bedarf die Woche des Termins.')} onCancel={() => setEditor(undefined)} />}

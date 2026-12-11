@@ -2,6 +2,7 @@
 .env
 .env.*
 deploy
+demo
 node_modules
 dist
 tests

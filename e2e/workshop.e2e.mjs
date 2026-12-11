@@ -118,27 +118,25 @@ async function checkTouchGallery(t, title) {
   assert.equal(new URL(page.url()).pathname, '/')
 }
 
-async function bookingWindow(t, start, end) {
+function bookingWindow(t, start) {
   const day = shiftDay(berlinDay(), 1)
-  const weekday = new Date(day + 'T12:00:00Z').getUTCDay() || 7
   const schedule = () => adminRpc('workshop_admin_schedule', { p_from: day, p_until: shiftDay(day, 1) })
-  await adminRpc('save_workshop_hours', { p_id: null, p_weekday: weekday, p_opens_at: start, p_closes_at: end })
-  const { hours } = await schedule()
-  const window = hours.find((h) => h.weekday === weekday && h.opens_at === start + ':00' && h.closes_at === end + ':00')
-  assert.ok(window)
   const email = randomUUID() + '@example.test'
   t.after(async () => {
     for (const appointment of (await schedule()).appointments.filter((a) => a.email === email)) {
       await adminRpc('remove_workshop_schedule_entry', { p_type: 'appointment', p_id: appointment.id })
     }
-    await adminRpc('remove_workshop_schedule_entry', { p_type: 'hours', p_id: window.id })
   })
   return { day, start, email, appointments: async () => (await schedule()).appointments }
 }
 
+async function selectBookingDay(page, day) {
+  if (weekStart(day) !== weekStart(berlinDay())) await page.getByRole('button', { name: 'Nächste Woche' }).click()
+  await page.getByRole('button', { name: dayLabel(day, true), exact: true }).click()
+}
+
 async function fillBooking(page, slot, name) {
-  if (weekStart(slot.day) !== weekStart(berlinDay())) await page.getByRole('button', { name: 'Nächste Woche' }).click()
-  await page.getByRole('button', { name: dayLabel(slot.day, true), exact: true }).click()
+  await selectBookingDay(page, slot.day)
   await page.getByRole('button', { name: slot.start + ' Uhr', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill(name)
   await page.getByLabel('E-Mail-Adresse').fill(slot.email)
@@ -146,7 +144,7 @@ async function fillBooking(page, slot, name) {
 }
 
 test('Zwei Gäste buchen gleichzeitig denselben Termin zur Fahrzeugvorführung', async (t) => {
-  const slot = await bookingWindow(t, '10:00', '10:30')
+  const slot = bookingWindow(t, '10:00')
   const pages = await Promise.all([newPage(t), newPage(t)])
   const rpcPath = '**/rest/v1/rpc/book_workshop_slot'
   const waiting = pages.map(() => Promise.withResolvers())
@@ -181,16 +179,109 @@ test('Zwei Gäste buchen gleichzeitig denselben Termin zur Fahrzeugvorführung',
   assert.equal(Date.parse(matches[0].ends_at) - Date.parse(timestamp), 30 * 60000)
 })
 
-test('Inserat mit Foto pflegen, E-Mail-Link prüfen und Fahrzeugbesichtigung buchen', async (t) => {
-  const slot = await bookingWindow(t, '11:00', '11:30')
-  const admin = await newPage(t)
-  const customer = await newPage(t)
-  const title = 'Kombi & TÜV ' + randomUUID().slice(0, 8)
+async function signInAsAdmin(admin) {
   await admin.goto('/')
   await admin.getByRole('link', { name: 'Admin-Login', exact: true }).click()
   await admin.getByLabel('E-Mail-Adresse').fill(WORKSHOP_ADMIN_EMAIL)
   await admin.getByLabel('Passwort').fill(WORKSHOP_ADMIN_PASSWORD)
   await admin.getByRole('button', { name: 'Anmelden', exact: true }).click()
+}
+
+test('Eine Sperre im Adminbereich schließt die Mittagspause für Onlinebuchungen', async (t) => {
+  const day = shiftDay(berlinDay(), 1)
+  const reason = 'Mittagspause ' + randomUUID()
+  const admin = await newPage(t)
+  const customer = await newPage(t)
+  const time = (start) => customer.getByRole('button', { name: start + ' Uhr', exact: true })
+  await customer.goto('/#termine')
+  await selectBookingDay(customer, day)
+  await time('12:00').waitFor()
+  await time('12:30').waitFor()
+
+  await signInAsAdmin(admin)
+  if (weekStart(day) !== weekStart(berlinDay())) await admin.getByRole('button', { name: 'Nächste Woche' }).click()
+  await admin.getByRole('button', { name: 'Sperre', exact: true }).click()
+  await admin.getByLabel('Beginn').fill(day + 'T12:00')
+  await admin.getByLabel('Ende').fill(day + 'T13:00')
+  await admin.getByLabel('Grund (optional)').fill(reason)
+  await admin.getByRole('button', { name: 'Speichern', exact: true }).click()
+  await admin.getByText('Sperre wurde gespeichert.').waitFor()
+
+  await customer.reload()
+  await selectBookingDay(customer, day)
+  await time('11:30').waitFor()
+  await time('13:00').waitFor()
+  assert.equal(await time('12:00').count(), 0)
+  assert.equal(await time('12:30').count(), 0)
+
+  const block = admin.getByRole('listitem').filter({ hasText: reason })
+  await block.getByRole('button', { name: 'Entfernen' }).click()
+  await admin.getByRole('button', { name: 'Bestätigen', exact: true }).click()
+  await admin.getByText('Eintrag wurde entfernt.').waitFor()
+  await customer.reload()
+  await selectBookingDay(customer, day)
+  await time('12:00').waitFor()
+  await time('12:30').waitFor()
+})
+
+test('Anhänger ohne technische Angaben veröffentlichen und einen echten Kilometerstand von null unterscheiden', async (t) => {
+  const admin = await newPage(t)
+  const customer = await newPage(t)
+  const title = 'Tandemanhänger ' + randomUUID().slice(0, 8)
+  await signInAsAdmin(admin)
+  await admin.getByRole('link', { name: 'Fahrzeuginserate', exact: true }).click()
+  await admin.getByRole('button', { name: 'Neues Inserat' }).click()
+  await admin.getByLabel('Fahrzeugbezeichnung').fill(title)
+  await admin.getByLabel('Preis (€)').fill('2450')
+  await admin.getByLabel('Beschreibung').fill('Gebremster Anhänger mit zwei Achsen.')
+  await admin.getByLabel('Fahrzeugfotos hinzufügen').setInputFiles(photo)
+  await admin.getByAltText('Fahrzeugfoto 1').waitFor()
+  await admin.getByLabel('Auf der Werkstattseite veröffentlichen').check()
+  const save = () => admin.getByRole('button', { name: 'Inserat speichern' }).click()
+  await save()
+  const row = admin.getByRole('listitem').filter({ has: admin.getByRole('heading', { name: title }) })
+  await row.waitFor()
+  const url = await row.getByRole('link', { name: 'Inserat ansehen' }).getAttribute('href')
+  const id = url.split('/').pop()
+  t.after(async () => {
+    const listing = await adminRpc('workshop_vehicle', { p_id: id, p_manage: true })
+    if (listing) await adminRpc('remove_workshop_vehicle', { p_id: id, p_revision: listing.revision })
+  })
+
+  await customer.goto('/#fahrzeuge')
+  const card = customer.getByRole('article').filter({ has: customer.getByRole('heading', { name: title }) })
+  await card.getByRole('heading').waitFor()
+  assert.doesNotMatch(await card.innerText(), /\bkm\b|\bEZ\b| · /)
+  await card.getByRole('heading').click()
+  await customer.getByRole('heading', { name: title }).waitFor()
+  assert.equal(await customer.getByRole('term').count(), 0)
+  await customer.getByRole('link', { name: 'Besichtigung buchen' }).waitFor()
+  await customer.getByRole('link', { name: 'Frage per E-Mail' }).waitFor()
+
+  const edit = () => row.getByRole('button', { name: 'Bearbeiten' }).click()
+  const mileage = admin.getByLabel('Kilometerstand (km)')
+  await edit()
+  assert.equal(await mileage.inputValue(), '')
+  await mileage.fill('0')
+  await save()
+  await row.waitFor()
+  await customer.reload()
+  await customer.getByText('0 km', { exact: true }).waitFor()
+  await edit()
+  await mileage.fill('')
+  await save()
+  await row.waitFor()
+  await customer.reload()
+  await customer.getByRole('heading', { name: title }).waitFor()
+  assert.equal(await customer.getByRole('term').count(), 0)
+})
+
+test('Inserat mit Foto pflegen, E-Mail-Link prüfen und Fahrzeugbesichtigung buchen', async (t) => {
+  const slot = bookingWindow(t, '11:00')
+  const admin = await newPage(t)
+  const customer = await newPage(t)
+  const title = 'Kombi & TÜV ' + randomUUID().slice(0, 8)
+  await signInAsAdmin(admin)
   await admin.getByRole('link', { name: 'Fahrzeuginserate', exact: true }).click()
   await admin.getByRole('button', { name: 'Neues Inserat' }).click()
   for (const [label, value] of [

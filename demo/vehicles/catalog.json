@@ -1,0 +1,57 @@
+[
+  {
+    "id": "12701490-8312-4c50-a51a-422687336101", "image": "golf", "title": "Volkswagen Golf VII 1.4 TSI",
+    "price": 12900, "first_registration": "2018-03-01", "mileage": 94600, "power_kw": 92, "fuel": "Benzin", "transmission": "Manuell",
+    "description": "Dunkelblauer Fünftürer mit höhenverstellbarem Fahrersitz und geteilt umklappbarer Rückbank."
+  },
+  {
+    "id": "4ad7d08b-729e-427b-8253-40ae379a2e02", "image": "octavia", "title": "Škoda Octavia Combi 2.0 TDI",
+    "price": 14950, "first_registration": "2019-06-01", "mileage": 128400, "power_kw": 110, "fuel": "Diesel", "transmission": "Automatik",
+    "description": "Silberner Kombi mit niedriger Ladekante, Dachreling und reichlich Platz für lange Fahrten."
+  },
+  {
+    "id": "fba0cd18-f18f-48f8-ac43-fa7ed6dfea03", "image": "clio", "title": "Renault Clio TCe 90",
+    "price": 7650, "first_registration": "2017-09-01", "mileage": 78450, "power_kw": 66, "fuel": "Benzin", "transmission": "Manuell",
+    "description": "Roter Kleinwagen mit fünf Türen und kompakten Außenmaßen für enge Parklücken."
+  },
+  {
+    "id": "595e1297-c944-4291-bdd0-911cee538e04", "image": "corolla", "title": "Toyota Corolla Touring Sports 1.8 Hybrid",
+    "price": 18750, "first_registration": "2020-04-01", "mileage": 80200, "power_kw": 90, "fuel": "Benzin-Hybrid", "transmission": "Automatik",
+    "description": "Weißer Hybridkombi mit stufenlosem Getriebe, großem Gepäckraum und Rückfahrkamera."
+  },
+  {
+    "id": "1816687b-36de-47b6-a45a-442d6c316905", "image": "corsa", "title": "Opel Corsa 1.2",
+    "price": 10900, "first_registration": "2020-08-01", "mileage": 54300, "power_kw": 55, "fuel": "Benzin", "transmission": "Manuell",
+    "description": "Gelber Fünftürer mit Klimaanlage und leicht zugänglichen Isofix-Halterungen im Fond."
+  },
+  {
+    "id": "da22baef-6d3c-4648-9323-dddd5b69cc06", "image": "focus", "title": "Ford Focus Turnier 1.5 EcoBlue",
+    "price": 13400, "first_registration": "2019-11-01", "mileage": 112700, "power_kw": 88, "fuel": "Diesel", "transmission": "Manuell",
+    "description": "Grauer Turnier mit variabler Ladefläche, Gepäckraumabdeckung und Tempomat."
+  },
+  {
+    "id": "4068ee7c-5f29-48ce-8c8c-91245b1b1407", "image": "i10", "title": "Hyundai i10 1.0",
+    "price": 6900, "first_registration": "2018-02-01", "mileage": 61800, "power_kw": 49, "fuel": "Benzin", "transmission": "Manuell",
+    "description": "Türkisblauer Stadtwagen mit aufrechter Sitzposition, fünf Türen und kleinem Wendekreis."
+  },
+  {
+    "id": "624fb5b8-f142-4d60-8524-de060da8bb08", "image": "leaf", "title": "Nissan Leaf 40 kWh",
+    "price": 12500, "first_registration": "2019-05-01", "mileage": 69300, "power_kw": 110, "fuel": "Elektro", "transmission": "Einstufig",
+    "description": "Weißer elektrischer Fünftürer mit 40-kWh-Batterie und Ladeanschluss an der Front."
+  },
+  {
+    "id": "89276fb8-1c83-4d83-b561-74b6951ba809", "image": "sandero", "title": "Dacia Sandero Stepway TCe 90",
+    "price": 11950, "first_registration": "2021-10-01", "mileage": 48750, "power_kw": 67, "fuel": "Benzin", "transmission": "Manuell",
+    "description": "Kupferfarbener Stepway mit erhöhter Bodenfreiheit, Dachreling und geteilter Rücksitzlehne."
+  },
+  {
+    "id": "ce784d94-683d-4c62-9a7c-ab6251979f10", "image": "caddy", "title": "Volkswagen Caddy Kasten 2.0 TDI",
+    "price": 11450, "first_registration": "2018-07-01", "mileage": 141600, "power_kw": 75, "fuel": "Diesel", "transmission": "Manuell",
+    "description": "Weißer Kastenwagen mit seitlicher Schiebetür, Trennwand und Zurrpunkten im Laderaum."
+  },
+  {
+    "id": "de4b16a4-afc1-4563-90e8-342a1d2b3511", "image": "tandem", "title": "Tandemanhänger – zweiachsig, gebremst",
+    "price": 2450,
+    "description": "Offener Transportanhänger mit zwei Achsen und Auflaufbremse. Zulässige Gesamtmasse 2.000 kg, Ladefläche 3,00 × 1,50 m. Mit Stützrad und abklappbaren Bordwänden."
+  }
+]

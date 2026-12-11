@@ -44,7 +44,7 @@ export function VehicleManager() {
       : <ul className="admin-entries calendar-panel vehicle-entries">{vehicles.map((car) => <li key={car.id}>
         {car.cover && <img src={jpegUrl(car.cover)} alt="" />}
         <div><h3>{car.title}</h3>
-          <p>{priceLabel(car.price)} · {distanceLabel(car.mileage)} · {car.published ? 'Veröffentlicht' : 'Entwurf'}</p>
+          <p>{[priceLabel(car.price), distanceLabel(car.mileage), car.published ? 'Veröffentlicht' : 'Entwurf'].filter(Boolean).join(' · ')}</p>
           <div className="entry-actions"><button className="button button-text" type="button" onClick={() => edit(car.id)}>Bearbeiten</button>
             {car.published && <a className="button button-text" href={vehiclePath(car.id)}>Inserat ansehen</a>}</div>
         </div>
@@ -83,10 +83,13 @@ function VehicleEditor({ car, onClose }: { car?: Vehicle; onClose: (message?: st
     setBusy(true)
     try {
       const changed = photos !== car?.photos
+      const month = field(form, 'registration')
+      const mileage = field(form, 'mileage')
+      const power = field(form, 'power')
       await rpc('save_workshop_vehicle', {
         p_id: id, p_revision: car?.revision ?? 0, p_title: field(form, 'title'), p_price: Number(field(form, 'price')),
-        p_first_registration: field(form, 'registration') + '-01', p_mileage: Number(field(form, 'mileage')),
-        p_power_kw: Number(field(form, 'power')), p_fuel: field(form, 'fuel'), p_transmission: field(form, 'transmission'),
+        p_first_registration: month ? month + '-01' : null, p_mileage: mileage ? Number(mileage) : null,
+        p_power_kw: power ? Number(power) : null, p_fuel: field(form, 'fuel') || null, p_transmission: field(form, 'transmission') || null,
         p_description: field(form, 'description'), p_published: published, p_photos: changed ? photos : null,
         p_cover: changed && photos.length ? await makeCover(photos[0]) : null,
       })
@@ -109,15 +112,20 @@ function VehicleEditor({ car, onClose }: { car?: Vehicle; onClose: (message?: st
   return <form className="calendar-form admin-editor vehicle-editor" onSubmit={save}>
     <h2>{car ? 'Inserat bearbeiten' : 'Neues Inserat'}</h2>
     <fieldset disabled={busy || processing || confirmDelete}>
-      <label>Fahrzeugbezeichnung<input name="title" defaultValue={car?.title} placeholder="z. B. Škoda Octavia Combi 1.5 TSI" required maxLength={120} /></label>
       <div className="form-columns">
+        <label>Fahrzeugbezeichnung<input name="title" defaultValue={car?.title} placeholder="z. B. Škoda Octavia Combi 1.5 TSI" required maxLength={120} /></label>
         <label>Preis (€)<input name="price" type="number" step="0.01" min="0" max="99999999.99" defaultValue={car?.price} required /></label>
-        <label>Erstzulassung<input name="registration" type="month" defaultValue={car?.first_registration.slice(0, 7)} required /></label>
-        <label>Kilometerstand (km)<input name="mileage" type="number" min="0" max="2147483647" defaultValue={car?.mileage} required /></label>
-        <label>Leistung (kW)<input name="power" type="number" min="1" max="2147483647" defaultValue={car?.power_kw} required /></label>
-        <label>Kraftstoff<input name="fuel" defaultValue={car?.fuel} placeholder="z. B. Benzin" required maxLength={60} /></label>
-        <label>Getriebe<input name="transmission" defaultValue={car?.transmission} placeholder="z. B. Automatik" required maxLength={60} /></label>
       </div>
+      <fieldset>
+        <legend>Technische Angaben (optional)</legend>
+        <div className="form-columns">
+          <label>Erstzulassung<input name="registration" type="month" defaultValue={car?.first_registration?.slice(0, 7)} /></label>
+          <label>Kilometerstand (km)<input name="mileage" type="number" min="0" max="2147483647" defaultValue={car?.mileage ?? ''} /></label>
+          <label>Leistung (kW)<input name="power" type="number" min="1" max="2147483647" defaultValue={car?.power_kw ?? ''} /></label>
+          <label>Kraftstoff<input name="fuel" defaultValue={car?.fuel ?? ''} placeholder="z. B. Benzin" maxLength={60} /></label>
+          <label>Getriebe<input name="transmission" defaultValue={car?.transmission ?? ''} placeholder="z. B. Automatik" maxLength={60} /></label>
+        </div>
+      </fieldset>
       <label>Beschreibung<textarea name="description" rows={5} defaultValue={car?.description} required maxLength={5000} /></label>
       <label>Fahrzeugfotos hinzufügen<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={photos.length === 8}
         onChange={(event) => {

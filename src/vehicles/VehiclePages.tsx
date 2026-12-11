@@ -13,15 +13,33 @@ export function VehicleList({ vehicles, error, reload }: { vehicles?: VehicleCar
     {error ? <p role="alert">{error} <button type="button" onClick={reload}>Erneut laden</button></p>
       : !vehicles ? <p role="status">Angebote werden geladen …</p>
       : !vehicles.length ? <p>Aktuell stehen keine Fahrzeuge zum Verkauf.</p>
-      : <div className="vehicle-grid">{vehicles.map((car) => <article className="vehicle-card" key={car.id}>
-        <VehicleCardGallery key={car.revision} car={car} />
-        <a className="vehicle-card-copy" href={vehiclePath(car.id)}>
-          <h3>{car.title}</h3>
-          <p>EZ {registrationLabel(car.first_registration)} · {distanceLabel(car.mileage)} · {car.fuel}</p>
-          <div className="vehicle-card-price"><strong>{priceLabel(car.price)}</strong><ArrowUpRight size={20} aria-hidden="true" /></div>
-        </a>
-      </article>)}</div>}
+      : <div className="vehicle-grid">{vehicles.map((car) => <VehicleListingCard key={car.id} car={car} />)}</div>}
   </section>
+}
+
+function VehicleListingCard({ car }: { car: VehicleCard }) {
+  const registration = registrationLabel(car.first_registration)
+  const summary = [registration && 'EZ ' + registration, distanceLabel(car.mileage), car.fuel].filter(Boolean).join(' · ')
+  return <article className="vehicle-card">
+    <VehicleCardGallery key={car.revision} car={car} />
+    <a className="vehicle-card-copy" href={vehiclePath(car.id)}>
+      <h3>{car.title}</h3>
+      {summary && <p>{summary}</p>}
+      <div className="vehicle-card-price"><strong>{priceLabel(car.price)}</strong><ArrowUpRight size={20} aria-hidden="true" /></div>
+    </a>
+  </article>
+}
+
+function VehicleSpecs({ car }: { car: Vehicle }) {
+  const facts = [
+    ['Erstzulassung', registrationLabel(car.first_registration)],
+    ['Kilometerstand', distanceLabel(car.mileage)],
+    ['Leistung', car.power_kw === null ? null : car.power_kw + ' kW'],
+    ['Kraftstoff', car.fuel],
+    ['Getriebe', car.transmission],
+  ].filter(([, value]) => value)
+  if (!facts.length) return null
+  return <dl>{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
 }
 
 export function VehiclePage({ id }: { id: string }) {
@@ -69,10 +87,7 @@ export function VehiclePage({ id }: { id: string }) {
             <div className="vehicle-facts">
               <h1>{car.title}</h1>
               <p className="vehicle-price">{priceLabel(car.price)}</p>
-              <dl>{[
-                ['Erstzulassung', registrationLabel(car.first_registration)], ['Kilometerstand', distanceLabel(car.mileage)],
-                ['Leistung', car.power_kw + ' kW'], ['Kraftstoff', car.fuel], ['Getriebe', car.transmission],
-              ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+              <VehicleSpecs car={car} />
               <div className="form-actions">
                 <a className="button button-primary" href="#termine">Besichtigung buchen <ArrowUpRight size={17} aria-hidden="true" /></a>
                 <a className="button button-text" href={'mailto:' + workshop.email + '?' + mailQuery.toString().replaceAll('+', '%20')}>

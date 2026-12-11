@@ -42,7 +42,15 @@ test('calendar migration, Supabase roles and booking lifecycle', async () => {
       'Anna Muster',$3,'0123 456789','Früheres Angebot') as booked`, [historicalId, historicalStart, email])
     assert.equal(Date.parse((await replay('anna@example.com')).rows[0].booked), Date.parse(historicalStart))
     await assert.rejects(() => replay('andere@example.com'), /nicht mehr verfügbar/)
-    assert.deepEqual(await list(), [])
+    const dailySlots = Array.from({ length: 18 }, (_, i) =>
+      String(8 + Math.floor(i / 2)).padStart(2, '0') + (i % 2 ? ':30' : ':00'))
+    const week = await db.query(`
+      select (starts_at at time zone 'Europe/Berlin')::date::text as day,
+        array_agg(to_char(starts_at at time zone 'Europe/Berlin', 'HH24:MI') order by starts_at) as slots
+      from public.available_workshop_slots($1::date, $1::date + 7) group by 1
+    `, [day])
+    assert.equal(week.rows.length, 7)
+    for (const date of week.rows) assert.deepEqual(date.slots, dailySlots, date.day)
     await assert.rejects(() => schedule(), /permission denied/)
     await assert.rejects(() => db.query('select * from workshop_private.appointments'), /permission denied/)
     await db.exec('set role authenticated')
@@ -52,12 +60,21 @@ test('calendar migration, Supabase roles and booking lifecycle', async () => {
     await claim(admin)
     assert.equal((await db.query('select public.is_workshop_admin() as admin')).rows[0].admin, true)
 
-    const addHours = (start, end) => db.query(`
-      select public.save_workshop_hours(null, extract(isodow from $1::date)::smallint, $2, $3)
-    `, [day, start, end])
-    await addHours('09:00', '12:00')
-    await addHours('13:00', '15:00')
-    await assert.rejects(() => addHours('11:30', '12:30'), /überschneidet/)
+    const holiday = await db.query(`select public.save_workshop_block(null, $1::date::timestamp,
+      ($1::date + 2)::timestamp, 'Urlaub', false) as result`, [day])
+    assert.equal(holiday.rows[0].result.saved, true)
+    assert.equal((await db.query('select * from public.available_workshop_slots($1::date, $1::date + 2)', [day])).rows.length, 0)
+    const [blockForHoliday] = (await schedule()).blocks
+    await db.query("select public.remove_workshop_schedule_entry('block', $1)", [blockForHoliday.id])
+    assert.deepEqual(await list(), dailySlots)
+
+    const weekday = new Date(day + 'T12:00:00Z').getUTCDay() || 7
+    const standardHours = (await schedule()).hours.find((h) => h.weekday === weekday)
+    const saveHours = (start, end, id = null) => db.query(
+      'select public.save_workshop_hours($1, $2::smallint, $3, $4)', [id, weekday, start, end])
+    await saveHours('09:00', '12:00', standardHours.id)
+    await saveHours('13:00', '15:00')
+    await assert.rejects(() => saveHours('11:30', '12:30'), /überschneidet/)
     assert.equal((await list()).length, 10)
     assert.equal((await list()).includes('12:00'), false)
 
